@@ -1,0 +1,15 @@
+# Generate a private variant for the forward object pass. No upstream edits.
+file(READ "${src}/objectHF.hlsli" code)
+set(marker "surface.create(material, surface.baseColor, surfaceMap, specularMap);")
+string(FIND "${code}" "${marker}" found)
+if(found EQUAL -1)
+    message(FATAL_ERROR "Unsupported object shader layout")
+endif()
+string(REPLACE "${marker}" "#include \"SurfacePolicy.hlsli\"\n${marker}" code "${code}")
+string(REPLACE "#include \"brdf.hlsli\"" "#include \"brdf.hlsli\"\n#include \"Projection.hlsli\"" code "${code}")
+file(WRITE "${dst}/SurfaceObject.hlsli" "${code}")
+file(READ "${src}/objectPS.hlsl" main)
+string(REPLACE "objectHF.hlsli" "SurfaceObject.hlsli" main "${main}")
+file(WRITE "${dst}/objectPS.hlsl" "${main}")
+file(COPY "${projection}" "${policy}" DESTINATION "${dst}")
+
