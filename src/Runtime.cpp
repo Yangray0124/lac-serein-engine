@@ -49,6 +49,27 @@ struct Host final : wi::Application
     }
 } app;
 
+// Borderless window covering the monitor. The swap chain follows through WM_SIZE.
+void setFullscreen(HWND h, bool enabled)
+{
+    static WINDOWPLACEMENT windowed{sizeof(WINDOWPLACEMENT)};
+    if (enabled)
+    {
+        MONITORINFO area{sizeof(MONITORINFO)};
+        GetWindowPlacement(h, &windowed);
+        if (!GetMonitorInfoW(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST), &area)) return;
+        const RECT &r = area.rcMonitor;
+        SetWindowLongPtrW(h, GWL_STYLE, WS_POPUP | WS_VISIBLE);
+        SetWindowPos(h, HWND_TOP, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_FRAMECHANGED);
+    }
+    else
+    {
+        SetWindowLongPtrW(h, GWL_STYLE, WS_OVERLAPPEDWINDOW | WS_VISIBLE);
+        SetWindowPlacement(h, &windowed);
+        SetWindowPos(h, nullptr, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED);
+    }
+}
+
 LRESULT CALLBACK windowProc(HWND h, UINT msg, WPARAM w, LPARAM l)
 {
     auto &input = app.view->input;
@@ -115,6 +136,17 @@ LRESULT CALLBACK windowProc(HWND h, UINT msg, WPARAM w, LPARAM l)
     case WM_MOUSEWHEEL:
         input.wheel += GET_WHEEL_DELTA_WPARAM(w) / 120.f;
         break;
+    case WM_SYSKEYDOWN:
+        if (w == VK_RETURN && !(l & (1 << 30)))
+        {
+            wi::graphics::GetDevice()->WaitForGPU();
+            setFullscreen(h, (GetWindowLongPtrW(h, GWL_STYLE) & WS_CAPTION) == WS_CAPTION);
+            return 0;
+        }
+        return DefWindowProc(h, msg, w, l);
+    case WM_SYSCHAR:
+        if (w == VK_RETURN) return 0;
+        return DefWindowProc(h, msg, w, l);
     case WM_KEYDOWN:
         if (w == VK_ESCAPE)
         {
@@ -173,6 +205,7 @@ int run(const wchar_t *title, View &view, LPWSTR args)
             throw std::runtime_error("CreateWindow failed");
         ShowWindow(h, SW_SHOW);
         app.SetWindow(h);
+        if (wi::arguments::HasArgument("fullscreen")) setFullscreen(h, true);
         std::ofstream log("viewer.log");
         log << wi::graphics::GetDevice()->GetAdapterName() << std::endl;
         MSG msg{};
